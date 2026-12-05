@@ -1,0 +1,17 @@
+{
+  "name": "SafarStudy",
+  "short_name": "SafarStudy",
+  "description": "Every journey is a learning opportunity. AI-powered commute learning with offline mode, audio-first study, and smart destination alerts.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0f2942",
+  "theme_color": "#0f2942",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
