@@ -147,8 +147,18 @@ export async function saveProgress(stats: ProgressStats): Promise<void> {
   await kvSet('progress', stats);
 }
 
+const RETIRED_GEMINI_MODELS = new Set(['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash']);
+
 export async function loadSettings(): Promise<AppSettings> {
-  return kvGet<AppSettings>('settings', DEFAULT_SETTINGS);
+  const saved = await kvGet<AppSettings>('settings', DEFAULT_SETTINGS);
+  const next: AppSettings = { ...saved };
+  if (!next.geminiApiKey && DEFAULT_SETTINGS.geminiApiKey) {
+    next.geminiApiKey = DEFAULT_SETTINGS.geminiApiKey;
+  }
+  if (!next.geminiModel || RETIRED_GEMINI_MODELS.has(next.geminiModel)) {
+    next.geminiModel = DEFAULT_SETTINGS.geminiModel;
+  }
+  return next;
 }
 
 export async function saveSettings(settings: AppSettings): Promise<void> {

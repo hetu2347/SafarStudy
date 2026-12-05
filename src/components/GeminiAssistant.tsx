@@ -302,7 +302,7 @@ export const GeminiAssistant: React.FC<GeminiAssistantProps> = ({
                   type="password"
                   value={keyDraft}
                   onChange={(e) => setKeyDraft(e.target.value)}
-                  placeholder="Paste Gemini API key (AIza...)"
+                  placeholder="Paste Gemini API key (AQ... or AIza...)"
                   className="flex-1 px-2.5 py-1.5 rounded-lg border border-amber-300 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-amber-400"
                 />
                 <button

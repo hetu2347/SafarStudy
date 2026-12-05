@@ -194,7 +194,7 @@ export const GeneratorStudio: React.FC<GeneratorStudioProps> = ({
               type="password"
               value={quickKey}
               onChange={(e) => setQuickKey(e.target.value)}
-              placeholder="Paste AIza... Gemini key"
+              placeholder="Paste AQ... or AIza... Gemini key"
               className="px-3 py-2 rounded-xl border border-amber-300 bg-white text-xs w-48 focus:outline-none focus:ring-2 focus:ring-amber-400"
             />
             <button

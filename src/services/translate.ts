@@ -128,7 +128,7 @@ export async function translateStudyPack(
   pack: StudyPack,
   targetLang: Language,
   apiKey?: string,
-  model = 'gemini-2.5-flash'
+  model = 'gemini-3.8-flash'
 ): Promise<StudyPack> {
   if (pack.language === targetLang) return pack;
 
@@ -149,22 +149,37 @@ export async function translateStudyPack(
   if (apiKey?.trim()) {
     const langName = LANGUAGE_LABELS[targetLang].name;
     const sourcePayload = extractLocalizedSnapshot(pack);
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-      model
-    )}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
+    const makeEndpoint = (m: string) =>
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`;
 
     const prompt = `Translate all educational content in this JSON object accurately and naturally into ${langName} (use Devanagari script for Hindi and Marathi; keep code snippets, Big-O notation like O(log n), and scientific symbols intact).
 Preserve every "id" exactly as given and return ONLY valid JSON matching the exact same structure:
 ${JSON.stringify(sourcePayload)}`;
 
-    const res = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        generationConfig: { responseMimeType: 'application/json', temperature: 0.2 },
-      }),
+    const bodyStr = JSON.stringify({
+      contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      generationConfig: { responseMimeType: 'application/json', temperature: 0.2 },
     });
+
+    let res = await fetch(makeEndpoint(model), {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': apiKey.trim(),
+      },
+      body: bodyStr,
+    });
+
+    if (res.status === 404 && model !== 'gemini-3.8-flash') {
+      res = await fetch(makeEndpoint('gemini-3.8-flash'), {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey.trim(),
+        },
+        body: bodyStr,
+      });
+    }
 
     if (res.ok) {
       const data = await res.json();

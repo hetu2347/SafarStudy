@@ -92,7 +92,7 @@ export const DESTINATION_PRESETS: DestinationPreset[] = [
 
 export const DEFAULT_SETTINGS: AppSettings = {
   geminiApiKey: import.meta.env.VITE_GEMINI_API_KEY || '',
-  geminiModel: 'gemini-2.5-flash',
+  geminiModel: 'gemini-3.8-flash',
   speechRate: 1.0,
   autoSaveOffline: true,
 };

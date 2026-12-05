@@ -99,39 +99,54 @@ STRICT CONTENT RULES:
 }`;
 }
 
+const FALLBACK_MODELS = [
+  'gemini-3.8-flash',
+  'gemini-flash-latest',
+  'gemini-flash-lite-latest',
+  'gemini-3-flash-preview',
+];
+
+async function postGenerateContent(
+  apiKey: string,
+  model: string,
+  bodyObj: Record<string, unknown>
+): Promise<Response> {
+  const candidates = Array.from(new Set([model, ...FALLBACK_MODELS]));
+  let lastRes: Response | null = null;
+  for (const m of candidates) {
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+      m
+    )}:generateContent`;
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': apiKey,
+      },
+      body: JSON.stringify(bodyObj),
+    });
+    lastRes = res;
+    if (res.status !== 404 && res.status !== 429 && res.status !== 503) {
+      return res;
+    }
+  }
+  return lastRes!;
+}
+
 async function callGeminiJSON<T>(
   apiKey: string,
   model: string,
-  parts: Array<Record<string, unknown>>,
-  useSearchGrounding = true
+  parts: Array<Record<string, unknown>>
 ): Promise<T> {
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-    model
-  )}:generateContent?key=${encodeURIComponent(apiKey)}`;
-
-  const makeBody = (withTools: boolean) => ({
+  const bodyObj = {
     contents: [{ role: 'user', parts }],
-    ...(withTools ? { tools: [{ googleSearch: {} }] } : {}),
     generationConfig: {
       responseMimeType: 'application/json',
       temperature: 0.5,
     },
-  });
+  };
 
-  let response = await fetch(endpoint, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(makeBody(useSearchGrounding)),
-  });
-
-  // Fallback without googleSearch tool if API key/model rejects tools + JSON mode
-  if (!response.ok && useSearchGrounding && response.status === 400) {
-    response = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(makeBody(false)),
-    });
-  }
+  const response = await postGenerateContent(apiKey, model, bodyObj);
 
   if (!response.ok) {
     const errText = await response.text();
@@ -156,7 +171,7 @@ export async function generateStudyPack(input: GeneratePackInput): Promise<Study
 
   // 1. Live Gemini AI (unlimited concepts, search grounding, multimodal PDFs & handwritten notes)
   if (apiKey && isOnline) {
-    const model = input.model || 'gemini-2.5-flash';
+    const model = input.model || 'gemini-3.8-flash';
     const parts: Array<Record<string, unknown>> = [{ text: buildGeminiPrompt(input) }];
 
     if (input.fileBase64 && input.fileMimeType) {
@@ -168,7 +183,7 @@ export async function generateStudyPack(input: GeneratePackInput): Promise<Study
       });
     }
 
-    const parsed = await callGeminiJSON<GeminiStudyPayload>(apiKey, model, parts, !input.fileBase64);
+    const parsed = await callGeminiJSON<GeminiStudyPayload>(apiKey, model, parts);
     return hydrateStudyPack(parsed, input, true);
   }
 
@@ -276,7 +291,7 @@ export async function generateStudyPack(input: GeneratePackInput): Promise<Study
 export async function generateFreshQuizQuestions(
   pack: StudyPack,
   apiKey?: string,
-  model = 'gemini-2.5-flash'
+  model = 'gemini-3.8-flash'
 ): Promise<QuizQuestion[]> {
   const isOnline = typeof navigator === 'undefined' ? true : navigator.onLine;
   const langName = LANGUAGE_LABELS[pack.language]?.name || 'English';
@@ -316,8 +331,7 @@ STRICT RULES:
     const result = await callGeminiJSON<{ quiz: Array<Omit<QuizQuestion, 'id'>> }>(
       apiKey.trim(),
       model,
-      [{ text: prompt }],
-      false
+      [{ text: prompt }]
     );
     return (result.quiz || []).map((q, idx) => ({
       id: `${pack.id}-q-${Date.now()}-${idx + 1}`,
@@ -403,7 +417,7 @@ export async function askGeminiAssistant(params: {
   model?: string;
   effectiveOnline: boolean;
 }): Promise<{ answer: string; usedGemini: boolean }> {
-  const { question, history, language, activePack, apiKey, model = 'gemini-2.5-flash', effectiveOnline } = params;
+  const { question, history, language, activePack, apiKey, model = 'gemini-3.8-flash', effectiveOnline } = params;
   const langName = LANGUAGE_LABELS[language]?.name || 'English';
 
   const packContext = activePack
@@ -414,10 +428,6 @@ Lessons: ${activePack.lessons.map((l) => `${l.title}: ${l.keyTakeaway} ${l.conte
     : '';
 
   if (apiKey?.trim() && effectiveOnline) {
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-      model
-    )}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
-
     const systemInstruction = `You are a versatile, knowledgeable AI assistant (just like Gemini and ChatGPT).
 Answer ANY question the user asks—whether it is science, coding, debugging, math, exam prep, interview prep, aptitude, writing, comparisons, or general world knowledge—clearly, accurately, and thoroughly.
 - Respond in ${langName} (or naturally match Hindi/Hinglish/Marathi if the user writes in it).
@@ -432,44 +442,28 @@ ${packContext ? `\n${packContext}` : ''}`;
       { role: 'user', parts: [{ text: question }] },
     ];
 
-    const makeBody = (withSearch: boolean) => ({
+    const bodyObj = {
       systemInstruction: { parts: [{ text: systemInstruction }] },
       contents,
-      ...(withSearch ? { tools: [{ googleSearch: {} }] } : {}),
       generationConfig: { temperature: 0.65 },
-    });
+    };
 
-    let res = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(makeBody(true)),
-    });
+    const res = await postGenerateContent(apiKey.trim(), model, bodyObj);
 
-    if (!res.ok && res.status === 400) {
-      res = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(makeBody(false)),
-      });
-    }
+    if (res.ok) {
+      const data = await res.json();
+      const text = data?.candidates?.[0]?.content?.parts
+        ?.map((p: { text?: string }) => p.text || '')
+        .join('')
+        .trim();
 
-    if (!res.ok) {
-      const errText = await res.text();
-      if (res.status === 400 || res.status === 403) {
-        throw new Error('Invalid or restricted Gemini API key. Please check your key in the box above.');
+      if (text) {
+        return { answer: text, usedGemini: true };
       }
-      throw new Error(`Gemini API ${res.status}: ${errText.slice(0, 160)}`);
+    } else if (res.status === 400 || res.status === 403) {
+      throw new Error('Invalid or restricted Gemini API key. Please check your key in Settings.');
     }
-
-    const data = await res.json();
-    const text = data?.candidates?.[0]?.content?.parts
-      ?.map((p: { text?: string }) => p.text || '')
-      .join('')
-      .trim();
-
-    if (text) {
-      return { answer: text, usedGemini: true };
-    }
+    // On transient 429/503, gracefully continue to Open Knowledge Engine fallback below
   }
 
   // Fallback when Gemini API key is not connected yet:
